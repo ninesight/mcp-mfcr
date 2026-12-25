@@ -13,7 +13,7 @@ export default tseslint.config(
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/no-unused-vars": [
         "error",
-        { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }
       ],
       "no-console": "error",
       "no-eval": "error",
@@ -25,6 +25,26 @@ export default tseslint.config(
     files: ["scripts/**/*.ts", "src/index.ts"],
     rules: {
       "no-console": "off"
+    }
+  },
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        console: "readonly",
+        process: "readonly"
+      }
+    },
+    rules: {
+      "no-console": "off"
+    }
+  },
+  {
+    // Sanitizér záměrně detekuje a nahrazuje řídicí znaky z upstreamu.
+    files: ["src/output/sanitize.ts"],
+    rules: {
+      "no-control-regex": "off",
+      "no-misleading-character-class": "off"
     }
   }
 );

@@ -1,0 +1,6 @@
+dist
+coverage
+node_modules
+package-lock.json
+schema/mf-openapi.json
+src/catalog/generated.ts

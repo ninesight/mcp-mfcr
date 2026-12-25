@@ -1,7 +1,7 @@
-Neoficiální MCP Server otevřených dat Ministerstva Financí
+# Neoficiální MCP Server otevřených dat Ministerstva Financí
 
-> *Neoficiální komunitní MCP server Ministerstva financí, založený na BETA API poskytujícím
-> data, která nejsou součástí žádného informačního systému.*
+> *Komunitní klient založený na BETA API poskytujícím data, která nejsou součástí žádného
+> informačního systému. Balíček: `mcp-mfcr`.*
 
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-blue)](https://modelcontextprotocol.io)
 [![Node >=22](https://img.shields.io/badge/Node-%3E%3D22-43853d)](#instalace-a-spuštění)

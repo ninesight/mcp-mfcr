@@ -1,20 +1,15 @@
 import { readFileSync } from "node:fs";
 
-import {
-  McpServer,
-  type ToolAnnotations
-} from "@modelcontextprotocol/server";
+import { McpServer, type ToolAnnotations } from "@modelcontextprotocol/server";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 
+import { MfError } from "./errors.js";
 import { MfClient } from "./mf/client.js";
 import { logEvent, sdkLogger } from "./observability/logger.js";
+import { sanitizeText } from "./output/sanitize.js";
 import { queryInputSchema } from "./query/schema.js";
 import { toolErrorPayload, toolErrorResult } from "./tools/errors.js";
-import {
-  describeDataset,
-  listDatasets,
-  queryDataset
-} from "./tools/service.js";
+import { describeDataset, listDatasets, queryDataset } from "./tools/service.js";
 import {
   describeDatasetInputSchema,
   describeDatasetOutputSchema,
@@ -73,13 +68,25 @@ async function runTool<T>(
     return okResult(output);
   } catch (error) {
     const payload = toolErrorPayload(error);
-    logEvent({
+    const log: Record<string, unknown> = {
       event: "tool_call",
       tool,
       outcome: "error",
       error_code: payload.error.code,
       duration_ms: Date.now() - startedAt
-    });
+    };
+    if (error instanceof MfError) {
+      if (error.cause instanceof Error) {
+        log.cause_name = error.cause.name;
+        log.cause_message = sanitizeText(error.cause.message, 500).text;
+      }
+    } else {
+      const internal = error instanceof Error ? error : new Error(String(error));
+      // Detail je jen v lokálním stderr logu; model dostane vždy jen INTERNAL_ERROR.
+      log.error_name = internal.name;
+      log.error_message = sanitizeText(internal.message, 500).text;
+    }
+    logEvent(log);
     return toolErrorResult(error);
   }
 }

@@ -52,13 +52,18 @@ export class RateLimiter {
     await new Promise<void>((resolve) => {
       this.#waiters.push(resolve);
     });
-    this.#active += 1;
+    // Slot byl předán přímo release(); nesmíme ho započítat znovu.
   }
 
   #releaseConcurrency(): void {
-    this.#active -= 1;
     const next = this.#waiters.shift();
-    if (next) next();
+    if (next) {
+      // Přímé předání slotu bez dočasného snížení active brání mezidobí,
+      // kdy by se vešel další nový volající.
+      next();
+      return;
+    }
+    this.#active -= 1;
   }
 
   async #acquireRate(): Promise<void> {

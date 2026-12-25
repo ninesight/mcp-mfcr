@@ -12,14 +12,17 @@ if (check) {
   let current = "";
   try {
     current = readFileSync(target, "utf8");
-  } catch {
-    console.error(`Chybí vygenerovaný katalog: ${target}`);
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? String(error.code) : "unknown";
+    console.error(
+      code === "ENOENT"
+        ? `Chybí vygenerovaný katalog: ${target}`
+        : `Vygenerovaný katalog nelze přečíst (${code}): ${target}`
+    );
     process.exit(1);
   }
   if (current !== source) {
-    console.error(
-      "Katalog neodpovídá snapshotu OpenAPI. Spusť: npm run catalog:generate"
-    );
+    console.error("Katalog neodpovídá snapshotu OpenAPI. Spusť: npm run catalog:generate");
     process.exit(1);
   }
   console.log("Katalog je v souladu se snapshotem OpenAPI.");

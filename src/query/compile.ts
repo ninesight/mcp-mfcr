@@ -1,10 +1,17 @@
 import { ZodError } from "zod";
 
 import { getDataset } from "../catalog/catalog.js";
-import type { CatalogDataset, CatalogField, FilterOp, SortSpec } from "../catalog/types.js";
+import {
+  DATASET_NAMES,
+  type CatalogDataset,
+  type CatalogField,
+  type FilterOp,
+  type SortSpec
+} from "../catalog/types.js";
 import { MfError } from "../errors.js";
 import { queryInputSchema, type ParsedQueryInput, type QueryInput } from "./schema.js";
 import { escapeLikeLiteral, quoteInValue, simpleFilterValue } from "./encode.js";
+import { sanitizeText } from "../output/sanitize.js";
 
 export interface CompiledQuery {
   dataset: CatalogDataset["name"];
@@ -16,6 +23,8 @@ export interface CompiledQuery {
   offset: number;
   includeTotal: boolean;
 }
+
+export const MAX_QUERY_STRING_LENGTH = 8192;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/;
@@ -36,7 +45,7 @@ function parseInput(input: QueryInput): ParsedQueryInput {
       }));
       throw invalid("Neplatný vstup dotazu.", { issues });
     }
-    throw invalid("Neplatný vstup dotazu.");
+    throw error;
   }
 }
 
@@ -48,7 +57,8 @@ function fieldFor(dataset: CatalogDataset, rawName: string): CatalogField {
   const name = normalizeFieldName(rawName);
   const field = dataset.fields.find((candidate) => candidate.name === name);
   if (!field) {
-    throw new MfError("UNKNOWN_FIELD", `Dataset ${dataset.name} nemá pole "${rawName}".`, {
+    const safeName = sanitizeText(rawName, 60).text;
+    throw new MfError("UNKNOWN_FIELD", `Dataset ${dataset.name} nemá pole "${safeName}".`, {
       dataset: dataset.name,
       allowedFields: dataset.fields.map((candidate) => candidate.name)
     });
@@ -62,20 +72,33 @@ function isValidDate(value: string): boolean {
   if (year === undefined || month === undefined || day === undefined) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
   return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
   );
 }
 
 function isValidTimestamp(value: string): boolean {
   if (!TIMESTAMP_RE.test(value)) return false;
-  return isValidDate(value.slice(0, 10));
+  if (!isValidDate(value.slice(0, 10))) return false;
+  const [hour, minute, second] = value.slice(11).split(".")[0]?.split(":").map(Number) ?? [];
+  return (
+    hour !== undefined &&
+    minute !== undefined &&
+    second !== undefined &&
+    hour >= 0 &&
+    hour <= 23 &&
+    minute >= 0 &&
+    minute <= 59 &&
+    second >= 0 &&
+    second <= 59
+  );
 }
 
 function numberValue(value: string | number | boolean): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value === "string" && NUMERIC_RE.test(value)) return Number(value);
+  if (typeof value === "string" && NUMERIC_RE.test(value)) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
   return null;
 }
 
@@ -110,7 +133,10 @@ function scalarForField(
     }
     case "boolean": {
       if (typeof value !== "boolean") {
-        throw new MfError("INVALID_VALUE", `Pole ${field.name} očekává logickou hodnotu true/false.`);
+        throw new MfError(
+          "INVALID_VALUE",
+          `Pole ${field.name} očekává logickou hodnotu true/false.`
+        );
       }
       return value;
     }
@@ -135,18 +161,27 @@ function scalarForField(
 function encodeFilterValue(field: CatalogField, op: FilterOp, value: unknown): string {
   if (op === "is_null") {
     if (typeof value !== "boolean") {
-      throw new MfError("INVALID_VALUE", `Operátor is_null u ${field.name} očekává true nebo false.`);
+      throw new MfError(
+        "INVALID_VALUE",
+        `Operátor is_null u ${field.name} očekává true nebo false.`
+      );
     }
     return value ? "is.null" : "not.is.null";
   }
 
   if (op === "in") {
     if (!Array.isArray(value) || value.length === 0) {
-      throw new MfError("INVALID_VALUE", `Operátor in u ${field.name} očekává neprázdné pole hodnot.`);
+      throw new MfError(
+        "INVALID_VALUE",
+        `Operátor in u ${field.name} očekává neprázdné pole hodnot.`
+      );
     }
     const encoded = value.map((item) => {
       if (typeof item !== "string" && typeof item !== "number" && typeof item !== "boolean") {
-        throw new MfError("INVALID_VALUE", `Operátor in u ${field.name} obsahuje neplatnou hodnotu.`);
+        throw new MfError(
+          "INVALID_VALUE",
+          `Operátor in u ${field.name} obsahuje neplatnou hodnotu.`
+        );
       }
       const scalar = scalarForField(field, item, 500);
       if (typeof scalar === "string") return quoteInValue(scalar);
@@ -203,9 +238,16 @@ function compileSort(dataset: CatalogDataset, requested: ParsedQueryInput["sort"
   }
 
   for (const fallback of dataset.policy.defaultSort) {
-    if (!seen.has(fallback.field)) {
-      seen.add(fallback.field);
-      effective.push(fallback);
+    const fallbackField = fieldFor(dataset, fallback.field);
+    if (!fallbackField.sortable) {
+      throw new MfError(
+        "INVALID_VALUE",
+        `Výchozí řazení používá nesortovatelné pole ${fallbackField.name}.`
+      );
+    }
+    if (!seen.has(fallbackField.name)) {
+      seen.add(fallbackField.name);
+      effective.push({ field: fallbackField.name, direction: fallback.direction });
     }
   }
 
@@ -221,7 +263,7 @@ export function compileQuery(rawInput: QueryInput): CompiledQuery {
   const dataset = getDataset(input.dataset);
   if (!dataset) {
     throw new MfError("UNKNOWN_DATASET", `Neznámý dataset: ${input.dataset}`, {
-      allowedDatasets: ["faktury", "paragraf", "penzijni_sporeni", "polozka", "smlouva", "smlouva_faktura"]
+      allowedDatasets: [...DATASET_NAMES]
     });
   }
 
@@ -238,29 +280,32 @@ export function compileQuery(rawInput: QueryInput): CompiledQuery {
   }
 
   const filters = input.filters ?? [];
-  const hasFilters = filters.length > 0;
+  const hasSelectiveFilter = filters.some((filter) => filter.op === "eq" || filter.op === "in");
   const policy = dataset.policy;
+  // Velký dataset odemkne vyšší limity jen selektivní filtr (eq/in).
+  // Triviálně pravdivý filtr typu is_null:false nesmí obejít ochranu proti skenům.
+  const restrictedLarge = policy.tier === "large" && !hasSelectiveFilter;
 
-  const allowedLimit = hasFilters ? policy.maxLimit : policy.unfilteredMaxLimit;
-  const allowedOffset = hasFilters ? policy.maxOffset : policy.unfilteredMaxOffset;
+  const allowedLimit = restrictedLarge ? policy.unfilteredMaxLimit : policy.maxLimit;
+  const allowedOffset = restrictedLarge ? policy.unfilteredMaxOffset : policy.maxOffset;
   if (input.limit > allowedLimit) {
     throw new MfError(
       "POLICY_LIMIT",
-      `Pro dataset ${dataset.name} ${hasFilters ? "s filtrem" : "bez filtru"} je maximální limit ${allowedLimit}.`,
-      { allowedLimit, dataset: dataset.name, hasFilters }
+      `Pro dataset ${dataset.name} ${restrictedLarge ? "bez selektivního filtru (eq/in)" : "s selektivním filtrem"} je maximální limit ${allowedLimit}.`,
+      { allowedLimit, dataset: dataset.name, selectiveFilterRequired: restrictedLarge }
     );
   }
   if (input.offset > allowedOffset) {
     throw new MfError(
       "POLICY_LIMIT",
-      `Pro dataset ${dataset.name} ${hasFilters ? "s filtrem" : "bez filtru"} je maximální offset ${allowedOffset}.`,
-      { allowedOffset, dataset: dataset.name, hasFilters }
+      `Pro dataset ${dataset.name} ${restrictedLarge ? "bez selektivního filtru (eq/in)" : "s filtrem"} je maximální offset ${allowedOffset}.`,
+      { allowedOffset, dataset: dataset.name, selectiveFilterRequired: restrictedLarge }
     );
   }
-  if (input.include_total && !hasFilters && policy.totalRequiresFilter) {
+  if (input.include_total && restrictedLarge && policy.totalRequiresFilter) {
     throw new MfError(
       "POLICY_LIMIT",
-      `Přesný počet řádků datasetu ${dataset.name} lze získat jen s alespoň jedním filtrem.`,
+      `Přesný počet řádků datasetu ${dataset.name} lze získat jen se selektivním filtrem (eq/in).`,
       { dataset: dataset.name }
     );
   }
@@ -281,7 +326,10 @@ export function compileQuery(rawInput: QueryInput): CompiledQuery {
       throw new MfError("INVALID_VALUE", `Operátor in u ${field.name} očekává pole hodnot.`);
     }
     if (filter.op !== "in" && Array.isArray(filter.value)) {
-      throw new MfError("INVALID_VALUE", `Operátor ${filter.op} u ${field.name} očekává jednu hodnotu.`);
+      throw new MfError(
+        "INVALID_VALUE",
+        `Operátor ${filter.op} u ${field.name} očekává jednu hodnotu.`
+      );
     }
     params.append(field.name, encodeFilterValue(field, filter.op, filter.value));
   }
@@ -289,6 +337,13 @@ export function compileQuery(rawInput: QueryInput): CompiledQuery {
   params.set("order", compileSort(dataset, input.sort));
   params.set("limit", String(input.limit + 1));
   params.set("offset", String(input.offset));
+
+  if (params.toString().length > MAX_QUERY_STRING_LENGTH) {
+    throw new MfError(
+      "INVALID_VALUE",
+      `Sestavený dotaz překročil maximální délku ${MAX_QUERY_STRING_LENGTH} znaků.`
+    );
+  }
 
   const headers: Record<string, string> = {};
   if (input.include_total) headers.Prefer = "count=exact";

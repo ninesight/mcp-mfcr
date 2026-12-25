@@ -2,6 +2,7 @@
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
 import { logEvent } from "./observability/logger.js";
+import { sanitizeText } from "./output/sanitize.js";
 import { createServer } from "./server.js";
 
 /**
@@ -12,7 +13,11 @@ import { createServer } from "./server.js";
 const handle = serveStdio(() => createServer(), {
   legacy: "reject",
   onerror: (error) => {
-    logEvent({ event: "transport_error", message: error.message });
+    logEvent({
+      event: "transport_error",
+      error_name: error.name,
+      message: sanitizeText(error.message, 500).text
+    });
   }
 });
 
@@ -23,8 +28,16 @@ async function shutdown(signal: string): Promise<void> {
   logEvent({ event: "shutdown", signal });
   try {
     await handle.close();
+  } catch (error) {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    logEvent({
+      event: "shutdown_error",
+      error_name: failure.name,
+      message: sanitizeText(failure.message, 500).text
+    });
+    process.exitCode = 1;
   } finally {
-    process.exit(0);
+    process.exit(process.exitCode ?? 0);
   }
 }
 

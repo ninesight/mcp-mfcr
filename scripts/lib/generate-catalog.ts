@@ -30,10 +30,16 @@ function readOpenApi(): OpenApiDocument {
   return JSON.parse(readFileSync(OPENAPI_PATH, "utf8")) as OpenApiDocument;
 }
 
-function fieldType(format: string | undefined, type: string | undefined): FieldType {
+function fieldType(
+  format: string | undefined,
+  type: string | undefined,
+  context: string
+): FieldType {
   if (format === "date") return "date";
   if (format === "timestamp without time zone") return "timestamp";
   switch (type) {
+    case "string":
+      return "string";
     case "integer":
       return "integer";
     case "number":
@@ -41,7 +47,9 @@ function fieldType(format: string | undefined, type: string | undefined): FieldT
     case "boolean":
       return "boolean";
     default:
-      return "string";
+      throw new Error(
+        `Nepodporovaný typ pole ${context}: type=${String(type)} format=${String(format)}`
+      );
   }
 }
 
@@ -65,23 +73,31 @@ export function buildCatalog(openApi: OpenApiDocument = readOpenApi()): Catalog 
     if (!curated) throw new Error(`Chybí kurátorská politika pro ${name}`);
 
     const seen = new Set<string>();
-    const fields: CatalogField[] = Object.entries(definition.properties).map(([rawName, schema]) => {
-      const fieldName = rawName.normalize("NFC");
-      if (seen.has(fieldName)) throw new Error(`Duplicitní pole ${name}.${fieldName}`);
-      seen.add(fieldName);
-      const type = fieldType(schema.format, schema.type);
-      return {
-        name: fieldName,
-        type,
-        nullable: true,
-        filterOps: filterOpsForType(type),
-        sortable: true
-      };
-    });
+    const fields: CatalogField[] = Object.entries(definition.properties).map(
+      ([rawName, schema]) => {
+        const fieldName = rawName.normalize("NFC");
+        if (seen.has(fieldName)) throw new Error(`Duplicitní pole ${name}.${fieldName}`);
+        seen.add(fieldName);
+        const type = fieldType(schema.format, schema.type, `${name}.${rawName}`);
+        return {
+          name: fieldName,
+          type,
+          // Snapshot OpenAPI nullable/sortable nedeklaruje; katalog je vědomě
+          // konzervativní a obojí řeší až runtime validace a API.
+          nullable: true,
+          filterOps: filterOpsForType(type),
+          sortable: true
+        };
+      }
+    );
 
     for (const sort of curated.defaultSort) {
-      if (!seen.has(sort.field)) {
+      const field = fields.find((candidate) => candidate.name === sort.field);
+      if (!field) {
         throw new Error(`Výchozí řazení ${name} odkazuje na neznámé pole ${sort.field}`);
+      }
+      if (!field.sortable) {
+        throw new Error(`Výchozí řazení ${name} používá nesortovatelné pole ${sort.field}`);
       }
     }
 

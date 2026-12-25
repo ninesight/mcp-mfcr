@@ -21,8 +21,10 @@ export interface MfClientOptions {
   maxResponseBytes?: number;
   maxRetries?: number;
   retryBaseMs?: number;
+  totalTimeoutMs?: number;
   delay?: (ms: number) => Promise<void>;
   random?: () => number;
+  now?: () => number;
   limiter?: RateLimiter;
   version?: string;
 }
@@ -45,12 +47,18 @@ function isRetryableStatus(status: number): boolean {
 }
 
 function parseRetryAfter(value: string | null): number | null {
-  if (!value) return null;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds)) return Math.min(5000, Math.max(0, seconds * 1000));
-  const date = Date.parse(value);
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    return Math.min(5000, Math.max(0, Number(trimmed) * 1000));
+  }
+  const date = Date.parse(trimmed);
   if (Number.isFinite(date)) return Math.min(5000, Math.max(0, date - Date.now()));
   return null;
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 }
 
 function parseTotal(contentRange: string | null): number | null {
@@ -74,16 +82,20 @@ async function readLimited(response: Response, maxBytes: number): Promise<Uint8A
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (!value) continue;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => {});
-      throw new MfError("RESPONSE_TOO_LARGE", "Odpověď upstreamu překročila bezpečnostní limit.");
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        throw new MfError("RESPONSE_TOO_LARGE", "Odpověď upstreamu překročila bezpečnostní limit.");
+      }
+      chunks.push(value);
     }
-    chunks.push(value);
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
   }
   const result = new Uint8Array(total);
   let offset = 0;
@@ -115,8 +127,10 @@ export class MfClient {
   readonly #maxResponseBytes: number;
   readonly #maxRetries: number;
   readonly #retryBaseMs: number;
+  readonly #totalTimeoutMs: number;
   readonly #delay: (ms: number) => Promise<void>;
   readonly #random: () => number;
+  readonly #now: () => number;
   readonly #limiter: RateLimiter;
   readonly #version: string;
 
@@ -139,8 +153,10 @@ export class MfClient {
     this.#maxResponseBytes = options.maxResponseBytes ?? 2 * 1024 * 1024;
     this.#maxRetries = Math.max(0, Math.floor(options.maxRetries ?? 2));
     this.#retryBaseMs = Math.max(0, options.retryBaseMs ?? 200);
+    this.#totalTimeoutMs = Math.max(1, options.totalTimeoutMs ?? 20_000);
     this.#delay = options.delay ?? defaultDelay;
     this.#random = options.random ?? Math.random;
+    this.#now = options.now ?? Date.now;
     this.#limiter =
       options.limiter ??
       new RateLimiter({ requestsPerSecond: 5, maxConcurrent: 2, delay: this.#delay });
@@ -165,6 +181,7 @@ export class MfClient {
 
   async query(compiled: CompiledQuery): Promise<MfQueryResult> {
     const url = this.#buildUrl(compiled);
+    const startedAt = this.#now();
     for (let attempt = 0; attempt <= this.#maxRetries; attempt += 1) {
       let outcome: AttemptOutcome;
       try {
@@ -191,7 +208,14 @@ export class MfClient {
         this.#retryBaseMs * 2 ** attempt + Math.floor(this.#random() * 100)
       );
       const wait = outcome.retryAfterMs ?? backoff;
-      await this.#delay(wait);
+      if (this.#now() - startedAt + wait > this.#totalTimeoutMs) {
+        throw new MfError("UPSTREAM_TIMEOUT", "Celkový časový limit upstream API vypršel.");
+      }
+      try {
+        await this.#delay(wait);
+      } catch (error) {
+        throw this.#mapTransportError(error);
+      }
     }
 
     throw new MfError("UPSTREAM_ERROR", "Upstream API neodpovědělo.");
@@ -215,13 +239,15 @@ export class MfClient {
         signal: AbortSignal.timeout(this.#timeoutMs)
       });
     } catch (error) {
-      if (
-        error instanceof DOMException &&
-        (error.name === "TimeoutError" || error.name === "AbortError")
-      ) {
-        throw new MfError("UPSTREAM_TIMEOUT", "Upstream API odpovídalo příliš dlouho.");
+      if (isAbortError(error)) {
+        throw new MfError(
+          "UPSTREAM_TIMEOUT",
+          "Upstream API odpovídalo příliš dlouho.",
+          undefined,
+          error
+        );
       }
-      throw new MfError("UPSTREAM_ERROR", "Nepodařilo se spojit s upstream API.");
+      throw new MfError("UPSTREAM_ERROR", "Nepodařilo se spojit s upstream API.", undefined, error);
     }
 
     if (isRetryableStatus(response.status)) {
@@ -269,24 +295,55 @@ export class MfClient {
       if (typeof row !== "object" || row === null || Array.isArray(row)) {
         throw new MfError("UPSTREAM_INVALID_RESPONSE", "Upstream vrátil neočekávaný tvar řádku.");
       }
+      for (const field of compiled.selectedFields) {
+        if (!Object.hasOwn(row, field)) {
+          throw new MfError(
+            "UPSTREAM_INVALID_RESPONSE",
+            "Upstream nevrátil všechna vybraná pole řádku."
+          );
+        }
+      }
       const clean: MfRow = {};
       for (const [key, value] of Object.entries(row)) {
         if (!allowed.has(key) || !isPrimitive(value)) {
-          throw new MfError("UPSTREAM_INVALID_RESPONSE", "Upstream vrátil nepovolené pole nebo hodnotu.");
+          throw new MfError(
+            "UPSTREAM_INVALID_RESPONSE",
+            "Upstream vrátil nepovolené pole nebo hodnotu."
+          );
         }
         clean[key] = value;
       }
       rows.push(clean);
     }
 
-    const total = compiled.includeTotal
-      ? parseTotal(response.headers.get("content-range"))
-      : null;
+    let total: number | null = null;
+    if (compiled.includeTotal) {
+      total = parseTotal(response.headers.get("content-range"));
+      if (total === null) {
+        throw new MfError(
+          "UPSTREAM_INVALID_RESPONSE",
+          "Upstream neposkytl přesný počet řádků, i když byl vyžádán."
+        );
+      }
+    }
     return { rows, total };
   }
 
   #mapTransportError(error: unknown): MfError {
     if (error instanceof MfError) return error;
-    return new MfError("UPSTREAM_ERROR", "Nepodařilo se dokončit požadavek na upstream API.");
+    if (isAbortError(error)) {
+      return new MfError(
+        "UPSTREAM_TIMEOUT",
+        "Upstream API odpovídalo příliš dlouho.",
+        undefined,
+        error
+      );
+    }
+    return new MfError(
+      "UPSTREAM_ERROR",
+      "Nepodařilo se dokončit požadavek na upstream API.",
+      undefined,
+      error
+    );
   }
 }

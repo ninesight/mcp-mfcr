@@ -19,8 +19,13 @@ export class MfError extends Error {
   readonly code: MfErrorCode;
   readonly details?: Record<string, unknown>;
 
-  constructor(code: MfErrorCode, message: string, details?: Record<string, unknown>) {
-    super(message);
+  constructor(
+    code: MfErrorCode,
+    message: string,
+    details?: Record<string, unknown>,
+    cause?: unknown
+  ) {
+    super(message, cause === undefined ? undefined : { cause });
     this.name = "MfError";
     this.code = code;
     this.details = details;

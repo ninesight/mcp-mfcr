@@ -37,7 +37,11 @@ export function describeDataset(rawInput: DescribeDatasetInput): DescribeDataset
     input = describeDatasetInputSchema.parse(rawInput);
   } catch (error) {
     if (error instanceof ZodError) {
-      throw new MfError("INVALID_INPUT", "Neplatný vstup popisu datasetu.");
+      const issues = error.issues.slice(0, 10).map((issue) => ({
+        path: issue.path.join("."),
+        message: issue.message
+      }));
+      throw new MfError("INVALID_INPUT", "Neplatný vstup popisu datasetu.", { issues });
     }
     throw error;
   }
@@ -67,7 +71,10 @@ export function describeDataset(rawInput: DescribeDatasetInput): DescribeDataset
       filter_ops: [...field.filterOps],
       sortable: field.sortable
     })),
-    notes: [...dataset.notes]
+    notes: [
+      ...dataset.notes,
+      "Katalog považuje pole za nullable a sortable; snapshot OpenAPI to nedeklaruje."
+    ]
   };
 }
 

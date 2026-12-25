@@ -16,7 +16,7 @@ export const GENERATED_CATALOG: Catalog = {
       "policy": {
         "defaultLimit": 20,
         "maxLimit": 100,
-        "maxOffset": 10000,
+        "maxOffset": 1000,
         "unfilteredMaxLimit": 20,
         "unfilteredMaxOffset": 0,
         "totalRequiresFilter": true,
@@ -335,7 +335,8 @@ export const GENERATED_CATALOG: Catalog = {
         }
       ],
       "notes": [
-        "Tabulka obsahuje přes milion řádků; bez filtru je povolená jen první stránka do 20 řádků.",
+        "Tabulka obsahuje přes milion řádků; bez selektivního filtru (eq/in) je povolená jen první stránka do 20 řádků.",
+        "Se selektivním filtrem eq/in je maximální offset 1000 a přesný počet je povolený.",
         "Pole typ_záznamu rozlišuje souhrnné a detailní záznamy.",
         "Částky jsou v měně uvedené v poli měna."
       ]
@@ -1322,7 +1323,7 @@ export const GENERATED_CATALOG: Catalog = {
       "policy": {
         "defaultLimit": 20,
         "maxLimit": 100,
-        "maxOffset": 10000,
+        "maxOffset": 1000,
         "unfilteredMaxLimit": 20,
         "unfilteredMaxOffset": 0,
         "totalRequiresFilter": true,
@@ -1441,7 +1442,8 @@ export const GENERATED_CATALOG: Catalog = {
         }
       ],
       "notes": [
-        "Vazební tabulka mezi smlouvami a fakturami."
+        "Vazební tabulka mezi smlouvami a fakturami.",
+        "Bez selektivního filtru (eq/in) je povolená jen první stránka do 20 řádků; s ním max offset 1000."
       ]
     }
   ]

@@ -29,6 +29,7 @@ export const CURATED: Record<
     policy: {
       ...COMMON_POLICY,
       tier: "large",
+      maxOffset: 1000,
       unfilteredMaxLimit: 20,
       unfilteredMaxOffset: 0,
       totalRequiresFilter: true
@@ -38,7 +39,8 @@ export const CURATED: Record<
       { field: "iri", direction: "asc" }
     ],
     notes: [
-      "Tabulka obsahuje přes milion řádků; bez filtru je povolená jen první stránka do 20 řádků.",
+      "Tabulka obsahuje přes milion řádků; bez selektivního filtru (eq/in) je povolená jen první stránka do 20 řádků.",
+      "Se selektivním filtrem eq/in je maximální offset 1000 a přesný počet je povolený.",
       "Pole typ_záznamu rozlišuje souhrnné a detailní záznamy.",
       "Částky jsou v měně uvedené v poli měna."
     ]
@@ -79,6 +81,7 @@ export const CURATED: Record<
     policy: {
       ...COMMON_POLICY,
       tier: "large",
+      maxOffset: 1000,
       unfilteredMaxLimit: 20,
       unfilteredMaxOffset: 0,
       totalRequiresFilter: true
@@ -87,7 +90,10 @@ export const CURATED: Record<
       { field: "cislo_smlouvy", direction: "asc" },
       { field: "cislo_faktury", direction: "asc" }
     ],
-    notes: ["Vazební tabulka mezi smlouvami a fakturami."]
+    notes: [
+      "Vazební tabulka mezi smlouvami a fakturami.",
+      "Bez selektivního filtru (eq/in) je povolená jen první stránka do 20 řádků; s ním max offset 1000."
+    ]
   }
 };
 

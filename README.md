@@ -82,7 +82,7 @@ Konfigurace klienta (obecný formát `mcpServers`) ukazuje na lokální soubor:
   "mcpServers": {
     "mcp-mfcr": {
       "command": "node",
-      "args": ["/absolutni/cesta/k/mcp-mfcr/dist/index.js"]
+      "args": ["/absolute/path/to/mcp-mfcr/dist/index.js"]
     }
   }
 }

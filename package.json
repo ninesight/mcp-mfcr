@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "Read-only MCP server pro otevřená data Ministerstva financí ČR",
   "license": "MIT",
+  "author": {
+    "name": "Miloš Hána",
+    "url": "https://github.com/ninesight"
+  },
   "type": "module",
   "bin": {
     "mcp-mfcr": "dist/index.js"

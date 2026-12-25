@@ -21,7 +21,7 @@ pevným HTTPS originem. Je postaven na MCP revizi **2026-07-28** a oficiálním 
 
 > **Důležité:** Toto je neoficiální komunitní klient. MF API je označeno jako **BETA**
 > a poskytováno v režimu **best-effort bez SLA**. Za výpadky či změny dat odpovídá jejich
-> poskytovatel. Server není právní ani účetní poradce; údaje vždy ověřte v oficiálním zdroji.
+> poskytovatel.
 
 ## Obsah
 
@@ -94,10 +94,9 @@ npm ci
 npm run build
 ```
 
-Server nepotřebuje žádné API klíče ani proměnné prostředí. Nepřidávej mu přístup k domovskému
+Server nepotřebuje žádné API klíče ani proměnné prostředí. Nepřidávej přístup k domovskému
 adresáři, SSH klíčům ani cloudovým přihlašovacím údajům. Jde o lokální proces stdio s právy
-uživatele; pokud chceš vyšší izolaci, spusť ho v kontejneru nebo sandboxu bez přebytečných
-připojených svazků.
+uživatele; pokud chceš vyšší izolaci, spusť ho v Docker kontejneru a změň na Streamable HTTP pomocí [mcp-proxy](https://github.com/sparfenyuk/mcp-proxy) (není součástí této verze).
 
 Ukázka volání nástroje:
 

@@ -38,7 +38,7 @@ pevným HTTPS originem. Je postaven na MCP revizi **2026-07-28** a oficiálním 
 
 | Nástroj               | Účel                                                                                             |
 | --------------------- | ------------------------------------------------------------------------------------------------ |
-| `list_mf_datasets`    | Vypíše šest dostupných datových sad, jejich kategorii a počet polí. Bez síťového volání.         |
+| `list_mf_datasets`    | Vypíše šest dostupných datových sad, jejich kategorii a počet polí.                              |
 | `describe_mf_dataset` | Vrátí pole, typy, povolené operátory filtrů, řazení, limity a poznámky k jedné sadě.             |
 | `query_mf_dataset`    | Provede strukturovaný dotaz jen pro čtení s filtry (AND), projekcí polí, řazením a stránkováním. |
 
@@ -66,8 +66,7 @@ Požadavky: Node.js 22 nebo 24 (CI matrix) a MCP klient podporující revizi 202
 Starý `initialize` handshake server záměrně odmítá, aby nedržel zastaralé (legacy) rozhraní.
 
 Server je v repozitáři **samostatný a připravený ke spuštění** — `dist/index.js` má všechny
-závislosti zabalené uvnitř, takže ke spuštění nepotřebuješ npm, žádný registr ani síťový
-přístup. Stačí naklonovat repozitář a spustit:
+závislosti zabalené uvnitř, takže ke spuštění nepotřebuješ npm. Stačí naklonovat repozitář a spustit:
 
 ```bash
 git clone https://github.com/ninesight/mcp-mfcr.git
@@ -97,8 +96,8 @@ npm run build
 
 Server nepotřebuje žádné API klíče ani proměnné prostředí. Nepřidávej mu přístup k domovskému
 adresáři, SSH klíčům ani cloudovým přihlašovacím údajům. Jde o lokální proces stdio s právy
-uživatele; pokud chceš vyšší izolaci, spusť ho v kontejneru nebo sandboxu bez zbytečných
-připojených svazků (mountů).
+uživatele; pokud chceš vyšší izolaci, spusť ho v kontejneru nebo sandboxu bez přebytečných
+připojených svazků.
 
 Ukázka volání nástroje:
 

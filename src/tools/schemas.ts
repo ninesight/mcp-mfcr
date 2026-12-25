@@ -58,12 +58,7 @@ export const describeDatasetOutputSchema = z.strictObject({
   notes: z.array(z.string())
 });
 
-export const fieldValueSchema = z.union([
-  z.string(),
-  z.number(),
-  z.boolean(),
-  z.null()
-]);
+export const fieldValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
 export const queryDatasetOutputSchema = z.strictObject({
   dataset: z.enum(DATASET_NAMES),

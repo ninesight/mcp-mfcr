@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { CATALOG } from "../src/catalog/catalog.js";
+import { CATALOG, getDataset, getDatasetNames, requireDataset } from "../src/catalog/catalog.js";
 import { generateCatalogSource, SNAPSHOT_DATE } from "../scripts/lib/generate-catalog.js";
 import { DATASET_NAMES, FILTER_OPS } from "../src/catalog/types.js";
 
@@ -9,7 +9,10 @@ const openApi = JSON.parse(
   readFileSync(new URL("../schema/mf-openapi.json", import.meta.url), "utf8")
 ) as {
   info: { version: string };
-  definitions: Record<string, { description?: string; properties: Record<string, { type: string; format?: string }> }>;
+  definitions: Record<
+    string,
+    { description?: string; properties: Record<string, { type: string; format?: string }> }
+  >;
 };
 
 describe("katalog MF API", () => {
@@ -63,6 +66,14 @@ describe("katalog MF API", () => {
     });
     expect(invoices?.policy.defaultSort.length).toBeGreaterThan(0);
     expect(invoices?.documentationUrl).toBe("https://data.mf.gov.cz/api/api-v1.html");
+  });
+
+  it("poskytuje lookup helpery a odmítne neznámý dataset", () => {
+    expect(getDataset("smlouva")?.name).toBe("smlouva");
+    expect(getDataset("tajne")).toBeUndefined();
+    expect(requireDataset("faktury").policy.tier).toBe("large");
+    expect(() => requireDataset("tajne")).toThrow("Neznámý dataset");
+    expect(getDatasetNames()).toEqual([...DATASET_NAMES].sort());
   });
 
   it("generátor je deterministický a odpovídá commitnutému souboru", () => {

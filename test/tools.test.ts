@@ -2,11 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { MfError } from "../src/errors.js";
 import type { MfClient } from "../src/mf/client.js";
-import {
-  describeDataset,
-  listDatasets,
-  queryDataset
-} from "../src/tools/service.js";
+import { describeDataset, listDatasets, queryDataset } from "../src/tools/service.js";
 import {
   describeDatasetInputSchema,
   describeDatasetOutputSchema,
@@ -14,10 +10,7 @@ import {
   listDatasetsOutputSchema,
   queryDatasetOutputSchema
 } from "../src/tools/schemas.js";
-import {
-  toolErrorPayload,
-  toolErrorResult
-} from "../src/tools/errors.js";
+import { toolErrorPayload, toolErrorResult } from "../src/tools/errors.js";
 
 describe("tool service", () => {
   it("list_mf_datasets vrací všech šest datasetů bez síťového volání", () => {
@@ -63,6 +56,10 @@ describe("tool service", () => {
     expect(describeDatasetInputSchema.safeParse({ dataset: "smlouva" }).success).toBe(true);
     expect(describeDatasetInputSchema.safeParse({ dataset: "tajne" }).success).toBe(false);
     expect(describeDatasetInputSchema.safeParse({ dataset: "smlouva", x: 1 }).success).toBe(false);
+  });
+
+  it("describeDataset odmítne neplatný vstup přes MfError", () => {
+    expect(() => describeDataset({ dataset: "tajne" as never })).toThrow(MfError);
   });
 
   it("query_mf_dataset zkompiluje dotaz, zavolá klienta a naformátuje výsledek", async () => {

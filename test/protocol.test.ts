@@ -1,7 +1,10 @@
 import { resolve } from "node:path";
 
 import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport, type StdioServerParameters } from "@modelcontextprotocol/client/stdio";
+import {
+  StdioClientTransport,
+  type StdioServerParameters
+} from "@modelcontextprotocol/client/stdio";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { VERSION } from "../src/version.js";
@@ -115,7 +118,10 @@ describe("MCP protokol 2026-07-28 přes stdio", () => {
       arguments: { dataset: "smlouva" }
     });
     expect(described.isError).not.toBe(true);
-    const describeData = described.structuredContent as { fields: unknown[]; policy: { tier: string } };
+    const describeData = described.structuredContent as {
+      fields: unknown[];
+      policy: { tier: string };
+    };
     expect(describeData.policy.tier).toBe("medium");
     expect(describeData.fields.length).toBeGreaterThan(5);
   });
@@ -132,9 +138,9 @@ describe("MCP protokol 2026-07-28 přes stdio", () => {
 
   it("neznámý nástroj je protocol error, ne tool error", async () => {
     const { client } = await openClient(productionServer());
-    await expect(
-      client.callTool({ name: "neexistuje", arguments: {} })
-    ).rejects.toMatchObject({ code: -32602 });
+    await expect(client.callTool({ name: "neexistuje", arguments: {} })).rejects.toMatchObject({
+      code: -32602
+    });
   });
 
   it("odmítne starý legacy initialize handshake", async () => {
@@ -182,7 +188,8 @@ describe("query_mf_dataset přes skutečný stdio transport", () => {
       }
     });
     expect(unknownField.isError).toBe(true);
-    const unknownText = unknownField.content[0]?.type === "text" ? unknownField.content[0].text : "";
+    const unknownText =
+      unknownField.content[0]?.type === "text" ? unknownField.content[0].text : "";
     const unknownPayload = JSON.parse(unknownText) as { error: { code: string; message: string } };
     expect(unknownPayload.error.code).toBe("UNKNOWN_FIELD");
     expect(unknownPayload.error.message).toContain("nemá pole");

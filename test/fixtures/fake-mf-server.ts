@@ -29,7 +29,9 @@ const fakeClient = {
 const handle = serveStdio(() => createServer({ client: fakeClient }), {
   legacy: "reject",
   onerror: (error) => {
-    process.stderr.write(`${JSON.stringify({ event: "fake_server_error", message: error.message })}\n`);
+    process.stderr.write(
+      `${JSON.stringify({ event: "fake_server_error", message: error.message })}\n`
+    );
   }
 });
 

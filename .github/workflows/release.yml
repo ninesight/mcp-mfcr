@@ -14,7 +14,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,7 +21,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Check version and repository metadata
         run: |
@@ -62,13 +60,12 @@ jobs:
           dependency-snapshot: false
       - name: Checksums
         run: sha256sum artifacts/mcp-mfcr-*.tgz sbom.cdx.json > SHA256SUMS
-      - name: Publish to npm (OIDC trusted publishing)
-        run: npm publish --access public --provenance
       - name: Create GitHub Release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           generate_release_notes: true
           files: |
+            dist/index.js
             artifacts/mcp-mfcr-*.tgz
             sbom.cdx.json
             SHA256SUMS

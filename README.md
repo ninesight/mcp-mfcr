@@ -1,7 +1,7 @@
 # Neoficiální MCP Server otevřených dat Ministerstva Financí
 
-> *Komunitní klient založený na BETA API poskytujícím data, která nejsou součástí žádného
-> informačního systému. Balíček: `mcp-mfcr`.*
+> _Komunitní klient založený na BETA API poskytujícím data, která nejsou součástí žádného
+> informačního systému. Balíček: `mcp-mfcr`._
 
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-blue)](https://modelcontextprotocol.io)
 [![Node >=22](https://img.shields.io/badge/Node-%3E%3D22-43853d)](#instalace-a-spuštění)
@@ -36,10 +36,10 @@ pevným HTTPS originem. Je postaven na MCP revizi **2026-07-28** a oficiálním 
 
 ## Co server umí
 
-| Nástroj               | Účel                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------- |
-| `list_mf_datasets`    | Vypíše šest dostupných datových sad, jejich kategorii a počet polí. Bez síťového volání.    |
-| `describe_mf_dataset` | Vrátí pole, typy, povolené operátory filtrů, řazení, limity a poznámky k jedné sadě.        |
+| Nástroj               | Účel                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| `list_mf_datasets`    | Vypíše šest dostupných datových sad, jejich kategorii a počet polí. Bez síťového volání.         |
+| `describe_mf_dataset` | Vrátí pole, typy, povolené operátory filtrů, řazení, limity a poznámky k jedné sadě.             |
 | `query_mf_dataset`    | Provede strukturovaný dotaz jen pro čtení s filtry (AND), projekcí polí, řazením a stránkováním. |
 
 Dále je k dispozici statický resource `mfcr://openapi` se snapshotem OpenAPI, z něhož je
@@ -65,22 +65,34 @@ jen s filtrem).
 Požadavky: Node.js 22 nebo 24 (CI matrix) a MCP klient podporující revizi 2026-07-28.
 Starý `initialize` handshake server záměrně odmítá, aby nedržel zastaralé (legacy) rozhraní.
 
+Server je v repozitáři **samostatný a připravený ke spuštění** — `dist/index.js` má všechny
+závislosti zabalené uvnitř, takže ke spuštění nepotřebuješ npm, žádný registr ani síťový
+přístup. Stačí naklonovat repozitář a spustit:
+
 ```bash
-npx -y mcp-mfcr@0.1.0
+git clone https://github.com/ninesight/mcp-mfcr.git
+cd mcp-mfcr
+node dist/index.js
 ```
 
-Vždy používej **připnutou verzi** (s explicitním číslem, ne `latest`). Konfigurace klienta
-(obecný formát `mcpServers`):
+Konfigurace klienta (obecný formát `mcpServers`) ukazuje na lokální soubor:
 
 ```json
 {
   "mcpServers": {
     "mcp-mfcr": {
-      "command": "npx",
-      "args": ["-y", "mcp-mfcr@0.1.0"]
+      "command": "node",
+      "args": ["/absolutni/cesta/k/mcp-mfcr/dist/index.js"]
     }
   }
 }
+```
+
+Sestavení `dist/index.js` ze zdrojových souborů (jen pro vývoj; vyžaduje npm a dev závislosti):
+
+```bash
+npm ci
+npm run build
 ```
 
 Server nepotřebuje žádné API klíče ani proměnné prostředí. Nepřidávej mu přístup k domovskému
@@ -136,18 +148,18 @@ operátorem AND; neexistuje OR, surový (raw) PostgREST výraz, SQL, URL ani vol
 (case-insensitive), `starts_with` shoduje prefix. `in` má 1 až 50 hodnot. Filtry se nesmí
 opakovat více než 8×, řazení více než 2×.
 
-| Limit                                                               | Hodnota                                                                         |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Řádků na dotaz                                                      | výchozí 20, maximum 100                                                         |
-| Offset                                                              | max 10 000; velké datové sady se selektivním filtrem 1 000                      |
-| Velká sada bez selektivního filtru (`faktury`, `smlouva_faktura`)   | jen offset 0, limit max 20, bez `include_total`; platí i pro filtr bez `eq`/`in` |
-| Přesný počet u velké datové sady                                    | jen se selektivním filtrem `eq` nebo `in`                                       |
-| Délka sestaveného dotazovacího řetězce (query string)               | max 8 192 znaků                                                                 |
-| Délka textové hodnoty filtru                                        | 500 znaků (`contains`/`starts_with` 200)                                        |
-| Odpověď upstreamu                                                   | max 2 MiB                                                                       |
-| Výsledek nástroje                                                   | max 512 KiB, textové pole max 2000 znaků                                        |
-| Timeout                                                             | 10 s na pokus, max 2 opakování pro `429/502/503/504`                            |
-| Rychlost                                                            | cca 5 požadavků/s, max 2 současně                                               |
+| Limit                                                             | Hodnota                                                                          |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Řádků na dotaz                                                    | výchozí 20, maximum 100                                                          |
+| Offset                                                            | max 10 000; velké datové sady se selektivním filtrem 1 000                       |
+| Velká sada bez selektivního filtru (`faktury`, `smlouva_faktura`) | jen offset 0, limit max 20, bez `include_total`; platí i pro filtr bez `eq`/`in` |
+| Přesný počet u velké datové sady                                  | jen se selektivním filtrem `eq` nebo `in`                                        |
+| Délka sestaveného dotazovacího řetězce (query string)             | max 8 192 znaků                                                                  |
+| Délka textové hodnoty filtru                                      | 500 znaků (`contains`/`starts_with` 200)                                         |
+| Odpověď upstreamu                                                 | max 2 MiB                                                                        |
+| Výsledek nástroje                                                 | max 512 KiB, textové pole max 2000 znaků                                         |
+| Timeout                                                           | 10 s na pokus, max 2 opakování pro `429/502/503/504`                             |
+| Rychlost                                                          | cca 5 požadavků/s, max 2 současně                                                |
 
 Server vždy posílá výslovný seznam polí a deterministické řazení. Načítá `limit + 1` řádků,
 aby `has_more` nebylo jen odhadem. Při překročení velikosti výsledku zahodí koncové řádky

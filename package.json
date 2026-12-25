@@ -18,8 +18,12 @@
     "node": ">=22"
   },
   "packageManager": "npm@11.21.3",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ninesight/mcp-mfcr.git"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node scripts/build.mjs",
     "dev": "tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
@@ -43,6 +47,7 @@
     "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "24.19.5",
     "@vitest/coverage-v8": "5.1.2",
+    "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "prettier": "3.10.3",
     "tsx": "4.23.16",

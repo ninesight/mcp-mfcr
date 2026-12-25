@@ -1,4 +1,4 @@
-# mcp-mfcr
+Neoficiální MCP Server otevřených dat Ministerstva Financí
 
 > *Neoficiální komunitní MCP server Ministerstva financí, založený na BETA API poskytujícím
 > data, která nejsou součástí žádného informačního systému.*

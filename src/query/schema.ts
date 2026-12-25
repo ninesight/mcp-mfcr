@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import "../localization.js";
 import { DATASET_NAMES, FILTER_OPS } from "../catalog/types.js";
 
 const scalarSchema = z.union([z.string().max(500), z.number().finite(), z.boolean()]);

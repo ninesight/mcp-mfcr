@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { formatQueryResult, MAX_RESULT_BYTES, MAX_TEXT_LENGTH } from "../src/output/format.js";
+import {
+  formatQueryResult,
+  MAX_RESULT_BYTES,
+  MAX_TEXT_LENGTH,
+  UNTRUSTED_DATA_NOTICE
+} from "../src/output/format.js";
 import { sanitizeText } from "../src/output/sanitize.js";
 
 describe("sanitizace textu z upstreamu", () => {
@@ -23,7 +28,17 @@ describe("sanitizace textu z upstreamu", () => {
   });
 
   it("sjednotí konce řádků", () => {
-    expect(sanitizeText("a\r\nb\rc\n").text).toBe("a\nb\nc\n");
+    const result = sanitizeText("a\r\nb\rc\n");
+    expect(result.text).toBe("a\nb\nc\n");
+    expect(result.modified).toBe(false);
+  });
+
+  it("odstraní invisible Unicode Tags, variation selectors, soft hyphen a lone surrogate", () => {
+    const input = `x\u{E0041}\uFE0F\u00AD\u2028\uD800y`;
+    const result = sanitizeText(input);
+    expect(result.modified).toBe(true);
+    expect(result.text).toBe("x\uFFFD\uFFFD\uFFFD\uFFFD\uFFFDy");
+    // U+E0041 (tag), U+FE0F (variation selector), U+00AD, U+2028 a lone surrogate.
   });
 
   it("zkrátí dlouhý text bez rozdělení surrogate páru", () => {
@@ -57,7 +72,7 @@ describe("formátování výsledku dotazu", () => {
       has_more: true,
       total: 10,
       truncated: false,
-      notices: []
+      notices: [UNTRUSTED_DATA_NOTICE]
     });
   });
 

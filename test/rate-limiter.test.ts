@@ -25,6 +25,28 @@ describe("RateLimiter", () => {
     expect(peak).toBeLessThanOrEqual(2);
   });
 
+  it("stresově nepřekročí konkurenci při předávání slotu", async () => {
+    const limiter = new RateLimiter({
+      requestsPerSecond: 1000,
+      maxConcurrent: 1,
+      now: () => 0,
+      delay: async () => {}
+    });
+    let active = 0;
+    let peak = 0;
+    await Promise.all(
+      Array.from({ length: 30 }, () =>
+        limiter.schedule(async () => {
+          active += 1;
+          peak = Math.max(peak, active);
+          await Promise.resolve();
+          active -= 1;
+        })
+      )
+    );
+    expect(peak).toBe(1);
+  });
+
   it("rozestupy mezi starty drží rychlost", async () => {
     let now = 0;
     const waits: number[] = [];

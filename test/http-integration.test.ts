@@ -12,7 +12,13 @@ const servers: Server[] = [];
 async function start(handler: (response: ServerResponse) => void): Promise<string> {
   const server = createServer((_request, response) => handler(response));
   servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
   const address = server.address() as AddressInfo;
   return `http://127.0.0.1:${address.port}/api/v1/`;
 }
@@ -65,9 +71,9 @@ describe("MF klient proti lokálnímu HTTP serveru", () => {
       response.write("a".repeat(500));
       response.end("]");
     });
-    await expect(
-      client(baseUrl, { maxResponseBytes: 100 }).query(query)
-    ).rejects.toMatchObject({ code: "RESPONSE_TOO_LARGE" });
+    await expect(client(baseUrl, { maxResponseBytes: 100 }).query(query)).rejects.toMatchObject({
+      code: "RESPONSE_TOO_LARGE"
+    });
   });
 
   it("vrátí UPSTREAM_TIMEOUT po překročení limitu", async () => {
@@ -77,9 +83,20 @@ describe("MF klient proti lokálnímu HTTP serveru", () => {
         response.end("[]");
       }, 200);
     });
-    await expect(
-      client(baseUrl, { timeoutMs: 20 }).query(query)
-    ).rejects.toMatchObject({ code: "UPSTREAM_TIMEOUT" });
+    await expect(client(baseUrl, { timeoutMs: 20 }).query(query)).rejects.toMatchObject({
+      code: "UPSTREAM_TIMEOUT"
+    });
+  });
+
+  it("timeout při čtení těla klasifikuje jako UPSTREAM_TIMEOUT", async () => {
+    const baseUrl = await start((response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.write("[");
+      setTimeout(() => response.end("]"), 200);
+    });
+    await expect(client(baseUrl, { timeoutMs: 20 }).query(query)).rejects.toMatchObject({
+      code: "UPSTREAM_TIMEOUT"
+    });
   });
 
   it("odmítne neplatný JSON", async () => {

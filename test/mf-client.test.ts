@@ -8,12 +8,15 @@ import { compileQuery } from "../src/query/compile.js";
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), {
     status: 200,
-    headers: { "content-type": "application/json", ...init.headers },
-    ...init
+    ...init,
+    headers: { "content-type": "application/json", ...init.headers }
   });
 }
 
-function clientWith(fetchImpl: typeof fetch, extra: Partial<ConstructorParameters<typeof MfClient>[0]> = {}) {
+function clientWith(
+  fetchImpl: typeof fetch,
+  extra: Partial<ConstructorParameters<typeof MfClient>[0]> = {}
+) {
   return new MfClient({
     fetchImpl,
     delay: async () => {},
@@ -85,8 +88,7 @@ describe("MF HTTP klient", () => {
 
   it("odmítne špatný content-type a příliš velkou odpověď", async () => {
     const wrongType = clientWith(
-      async () =>
-        new Response("[]", { status: 200, headers: { "content-type": "text/html" } })
+      async () => new Response("[]", { status: 200, headers: { "content-type": "text/html" } })
     );
     await expect(wrongType.query(simpleQuery)).rejects.toMatchObject({
       code: "UPSTREAM_INVALID_RESPONSE"
@@ -113,7 +115,9 @@ describe("MF HTTP klient", () => {
         return new Response("limit", { status: 429, headers: { "retry-after": "1" } });
       }
       if (calls === 2) return new Response("down", { status: 503 });
-      return jsonResponse([{ cislo_smlouvy: "000000001", castka: 1 }]);
+      return jsonResponse([{ cislo_smlouvy: "000000001", castka: 1 }], {
+        headers: { "content-range": "0-0/1" }
+      });
     });
     const client = clientWith(fetchMock, {
       delay: async (ms) => {
@@ -160,6 +164,62 @@ describe("MF HTTP klient", () => {
     const client = clientWith(fetchMock, { timeoutMs: 20 });
     await expect(client.query(simpleQuery)).rejects.toMatchObject({
       code: "UPSTREAM_TIMEOUT"
+    });
+  });
+
+  it("vyžaduje přesný počet, když si o něj klient řekl, a úplné řádky", async () => {
+    const noTotal = clientWith(async () =>
+      jsonResponse([{ cislo_smlouvy: "000000001", castka: 1 }])
+    );
+    await expect(noTotal.query(simpleQuery)).rejects.toMatchObject({
+      code: "UPSTREAM_INVALID_RESPONSE"
+    });
+
+    const missingField = clientWith(async () =>
+      jsonResponse([{ cislo_smlouvy: "000000001" }], {
+        status: 206,
+        headers: { "content-type": "application/json", "content-range": "0-0/1" }
+      })
+    );
+    await expect(missingField.query(simpleQuery)).rejects.toMatchObject({
+      code: "UPSTREAM_INVALID_RESPONSE"
+    });
+  });
+
+  it("neplatný Retry-After nepoužije nulový delay a chyba delay nezůstane syrová", async () => {
+    const delays: number[] = [];
+    let calls = 0;
+    const retryAfter = clientWith(
+      async () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response("limit", { status: 429, headers: { "retry-after": "   " } });
+        }
+        return jsonResponse([{ cislo_smlouvy: "000000001", castka: 1 }], {
+          headers: { "content-range": "0-0/1" }
+        });
+      },
+      {
+        delay: async (ms) => {
+          delays.push(ms);
+        }
+      }
+    );
+    await retryAfter.query(simpleQuery);
+    expect(delays).toEqual([10]);
+
+    const badDelay = clientWith(async () => new Response("down", { status: 503 }), {
+      delay: async () => {
+        throw new Error("TAJNA-CHYBA-TIMERU");
+      }
+    });
+    await expect(badDelay.query(simpleQuery)).rejects.toSatisfy((error: unknown) => {
+      return (
+        error instanceof MfError &&
+        error.code === "UPSTREAM_ERROR" &&
+        !error.message.includes("TAJNA-CHYBA-TIMERU") &&
+        error.cause instanceof Error
+      );
     });
   });
 

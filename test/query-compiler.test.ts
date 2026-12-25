@@ -11,9 +11,7 @@ function compile(input: QueryInput) {
 describe("validace vstupu dotazu", () => {
   it("odmítne neznámé klíče a aplikuje výchozí hodnoty", () => {
     expect(queryInputSchema.safeParse({ dataset: "smlouva", limit: 5 }).success).toBe(true);
-    expect(
-      queryInputSchema.safeParse({ dataset: "smlouva", navic: "x" }).success
-    ).toBe(false);
+    expect(queryInputSchema.safeParse({ dataset: "smlouva", navic: "x" }).success).toBe(false);
     const parsed = queryInputSchema.parse({ dataset: "smlouva" });
     expect(parsed).toMatchObject({ limit: 20, offset: 0, include_total: false });
   });
@@ -51,9 +49,7 @@ describe("sestavení bezpečného dotazu", () => {
     expect(compiled.params.get("select")).toBe(
       "cislo_smlouvy,typ_smlouvy,povaha_smlouvy,nazev_partnera,predmet,popis_smluvniho_typu,castka,kod_stavu,platnost_od,platnost_do,datum_ucinnosti,zverejnit_v_rs"
     );
-    expect(compiled.params.get("order")).toBe(
-      "cislo_smlouvy.asc,datum_ucinnosti.asc"
-    );
+    expect(compiled.params.get("order")).toBe("cislo_smlouvy.asc,datum_ucinnosti.asc");
     expect(compiled.params.get("limit")).toBe("21");
     expect(compiled.params.get("offset")).toBe("0");
     expect(compiled.headers).toEqual({});
@@ -67,19 +63,42 @@ describe("sestavení bezpečného dotazu", () => {
     expect(() => compile({ dataset: "faktury", limit: 21 })).toThrow(MfError);
     expect(() => compile({ dataset: "faktury", offset: 1 })).toThrow(MfError);
     expect(() => compile({ dataset: "faktury", include_total: true })).toThrow(MfError);
+
+    // Triviálně pravdivý filtr nesmí odemknout vyšší limity velkého datasetu.
+    expect(() =>
+      compile({
+        dataset: "faktury",
+        filters: [{ field: "typ_záznamu", op: "is_null", value: false }],
+        limit: 21
+      })
+    ).toThrow(MfError);
+    expect(() =>
+      compile({
+        dataset: "faktury",
+        filters: [{ field: "typ_záznamu", op: "neq", value: "x" }],
+        include_total: true
+      })
+    ).toThrow(MfError);
   });
 
-  it("povolí stránkování a přesný počet u velkého datasetu s filtrem", () => {
+  it("povolí stránkování a přesný počet u velkého datasetu se selektivním filtrem", () => {
     const compiled = compile({
       dataset: "faktury",
       filters: [{ field: "číslo_faktury", op: "eq", value: "2600000621" }],
       limit: 100,
-      offset: 10000,
+      offset: 1000,
       include_total: true
     });
     expect(compiled.params.get("limit")).toBe("101");
     expect(compiled.headers).toEqual({ Prefer: "count=exact" });
     expect(compiled.params.get("číslo_faktury")).toBe("eq.2600000621");
+    expect(() =>
+      compile({
+        dataset: "faktury",
+        filters: [{ field: "číslo_faktury", op: "eq", value: "2600000621" }],
+        offset: 1001
+      })
+    ).toThrow(MfError);
   });
 
   it("projektuje pouze povolená pole", () => {
@@ -119,15 +138,13 @@ describe("encodeování filtrů pro PostgREST", () => {
       dataset: "smlouva",
       filters: [{ field: "nazev_partnera", op: "eq", value: 'Pražská energetika, a.s. "x"' }]
     });
-    expect(compiled.params.get("nazev_partnera")).toBe(
-      'eq.Pražská energetika, a.s. "x"'
-    );
+    expect(compiled.params.get("nazev_partnera")).toBe('eq.Pražská energetika, a.s. "x"');
   });
 
   it("uvozuje a escapuje hodnoty v in", () => {
     const compiled = compile({
       dataset: "smlouva",
-      filters: [{ field: "nazev_partnera", op: "in", value: ['a,b', 'c"d', "e\\f"] }]
+      filters: [{ field: "nazev_partnera", op: "in", value: ["a,b", 'c"d', "e\\f"] }]
     });
     expect(compiled.params.get("nazev_partnera")).toBe('in.("a,b","c\\"d","e\\\\f")');
   });
@@ -137,9 +154,7 @@ describe("encodeování filtrů pro PostgREST", () => {
       dataset: "smlouva",
       filters: [{ field: "nazev_partnera", op: "contains", value: "50%*a_b\\c" }]
     });
-    expect(contains.params.get("nazev_partnera")).toBe(
-      "ilike.*50\\%\\*a\\_b\\\\c*"
-    );
+    expect(contains.params.get("nazev_partnera")).toBe("ilike.*50\\%\\*a\\_b\\\\c*");
     const starts = compile({
       dataset: "smlouva",
       filters: [{ field: "nazev_partnera", op: "starts_with", value: "Praha" }]
@@ -202,6 +217,121 @@ describe("odmítnutí nebezpečných nebo neplatných vstupů", () => {
         filters: [{ field: "zverejnit_v_rs", op: "eq", value: "true" }]
       })
     ).toThrow(MfError);
+  });
+
+  it("validuje timestamp, integer, boolean a číselné řetězce", () => {
+    const timestamp = compile({
+      dataset: "paragraf",
+      filters: [
+        {
+          field: "datum_cas_udrzba_posledni",
+          op: "gte",
+          value: "2024-01-01T12:30:00"
+        }
+      ]
+    });
+    expect(timestamp.params.get("datum_cas_udrzba_posledni")).toBe("gte.2024-01-01T12:30:00");
+    expect(() =>
+      compile({
+        dataset: "paragraf",
+        filters: [
+          {
+            field: "datum_cas_udrzba_posledni",
+            op: "gte",
+            value: "2024-01-01T25:00:00"
+          }
+        ]
+      })
+    ).toThrow(MfError);
+
+    const integer = compile({
+      dataset: "paragraf",
+      filters: [{ field: "id_level", op: "eq", value: "2" }]
+    });
+    expect(integer.params.get("id_level")).toBe("eq.2");
+    expect(() =>
+      compile({
+        dataset: "paragraf",
+        filters: [{ field: "id_level", op: "eq", value: 2.5 }]
+      })
+    ).toThrow(MfError);
+
+    const bool = compile({
+      dataset: "smlouva",
+      filters: [{ field: "zverejnit_v_rs", op: "eq", value: true }]
+    });
+    expect(bool.params.get("zverejnit_v_rs")).toBe("eq.true");
+
+    const numeric = compile({
+      dataset: "smlouva",
+      filters: [{ field: "castka", op: "gt", value: "100.5" }]
+    });
+    expect(numeric.params.get("castka")).toBe("gt.100.5");
+    expect(() =>
+      compile({
+        dataset: "smlouva",
+        filters: [{ field: "castka", op: "gt", value: "100x" }]
+      })
+    ).toThrow(MfError);
+  });
+
+  it("odmítne nesprávný tvar hodnoty pro daný operátor a pole", () => {
+    expect(() =>
+      compile({
+        dataset: "smlouva",
+        filters: [{ field: "nazev_partnera", op: "eq", value: 123 }]
+      })
+    ).toThrow(MfError);
+    expect(() =>
+      compile({
+        dataset: "smlouva",
+        filters: [{ field: "nazev_partnera", op: "contains", value: 123 }]
+      })
+    ).toThrow(MfError);
+    expect(() =>
+      compile({
+        dataset: "smlouva",
+        filters: [{ field: "predmet", op: "is_null", value: "true" }]
+      })
+    ).toThrow(MfError);
+    expect(() =>
+      compile({
+        dataset: "smlouva",
+        filters: [{ field: "nazev_partnera", op: "in", value: "x" }]
+      })
+    ).toThrow(MfError);
+    expect(() =>
+      compile({
+        dataset: "smlouva",
+        filters: [{ field: "nazev_partnera", op: "eq", value: ["x"] }]
+      })
+    ).toThrow(MfError);
+    expect(() =>
+      compile({
+        dataset: "smlouva",
+        sort: [
+          { field: "castka", direction: "asc" },
+          { field: "castka", direction: "desc" }
+        ]
+      })
+    ).toThrow(MfError);
+  });
+
+  it("odmítne číselný řetězec přetékající na Infinity a příliš dlouhý dotaz", () => {
+    expect(() =>
+      compile({
+        dataset: "smlouva",
+        filters: [{ field: "castka", op: "gt", value: "9".repeat(400) }]
+      })
+    ).toThrow(MfError);
+
+    const longValues = Array.from({ length: 50 }, () => "x".repeat(500));
+    const filters = Array.from({ length: 8 }, () => ({
+      field: "nazev_partnera",
+      op: "in" as const,
+      value: longValues
+    }));
+    expect(() => compile({ dataset: "smlouva", filters })).toThrow(MfError);
   });
 
   it("odmítne příliš dlouhé texty, prázdné in a neplatné limity", () => {

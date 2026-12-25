@@ -9,6 +9,7 @@
   },
   "files": [
     "dist",
+    "schema/mf-openapi.json",
     "README.md",
     "SECURITY.md",
     "LICENSE"
@@ -24,8 +25,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test": "npm run build && vitest run",
+    "test:coverage": "npm run build && vitest run --coverage",
     "catalog:generate": "tsx scripts/generate-catalog.ts",
     "catalog:check": "tsx scripts/generate-catalog.ts --check",
     "catalog:drift": "tsx scripts/check-live-schema.ts",
@@ -38,6 +39,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "24.19.5",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",

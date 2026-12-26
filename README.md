@@ -93,6 +93,7 @@ záznamu `"type": "stdio"`.
   }
 }
 ```
+
 OpenCode používá vlastní klíč `mcp` v `opencode.json`:
 
 ```json

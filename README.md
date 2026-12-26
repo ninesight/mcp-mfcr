@@ -77,7 +77,7 @@ node dist/index.js
 
 Konfigurace klienta (obecný formát `mcpServers`):
 
-```Tento tvar (`mcpServers` s `command` + `args`) je obecný standard lokálních stdio
+Tento tvar (`mcpServers` s `command` + `args`) je obecný standard lokálních stdio
 serverů a funguje v Claude Desktop, Claude Code (`.mcp.json`), Cursoru, Windsurf/Devin,
 Cline a Gemini CLI. Cesta k `dist/index.js` musí být absolutní, protože klient spouští
 `node` z vlastního pracovního adresáře. Pro VS Code (přenosný `.mcp.json`) přidej do

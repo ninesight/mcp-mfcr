@@ -16,7 +16,7 @@ Dostupnost otevřených dat MF ČR: [Uptime Robot](https://stats.uptimerobot.com
 
 Server zpřístupňuje šest datových sad prostřednictvím tří malých nástrojů. Neprovádí zápisy,
 nečte soubory ani proměnné prostředí, nepoužívá přihlašovací údaje a komunikuje pouze s jedním
-pevným HTTPS originem. Je postaven na MCP revizi **2026-07-28** a oficiálním TypeScript SDK
+pevným HTTPS zdrojem. Je postaven na MCP revizi **2026-07-28** a oficiálním TypeScript SDK
 `@modelcontextprotocol/server` 2.6.
 
 > **Důležité:** Toto je neoficiální komunitní klient. MF API je označeno jako **BETA**
@@ -62,7 +62,8 @@ jen s filtrem).
 
 ## Instalace a spuštění
 
-Požadavky: Node.js 22 nebo 24 (CI matrix) a MCP klient podporující revizi 2026-07-28.
+Požadavky: Node.js ≥ 22 a Coding tool (Claude Code, Opencode, Cursor, atd) podporující MCP revizi 2026-07-28.
+
 Starý `initialize` handshake server záměrně odmítá, aby nedržel zastaralé (legacy) rozhraní.
 
 Server je v repozitáři **samostatný a připravený ke spuštění** — `dist/index.js` má všechny
@@ -74,14 +75,32 @@ cd mcp-mfcr
 node dist/index.js
 ```
 
-Konfigurace klienta (obecný formát `mcpServers`) ukazuje na lokální soubor:
+Konfigurace klienta (obecný formát `mcpServers`):
 
-```json
+```Tento tvar (`mcpServers` s `command` + `args`) je obecný standard lokálních stdio
+serverů a funguje v Claude Desktop, Claude Code (`.mcp.json`), Cursoru, Windsurf/Devin,
+Cline a Gemini CLI. Cesta k `dist/index.js` musí být absolutní, protože klient spouští
+`node` z vlastního pracovního adresáře. Pro VS Code (přenosný `.mcp.json`) přidej do
+záznamu `"type": "stdio"`.
+
+```
 {
   "mcpServers": {
     "mcp-mfcr": {
       "command": "node",
       "args": ["/absolute/path/to/mcp-mfcr/dist/index.js"]
+    }
+  }
+}
+```
+OpenCode používá vlastní klíč `mcp` v `opencode.json`:
+
+```json
+{
+  "mcp": {
+    "mcp-mfcr": {
+      "type": "local",
+      "command": ["node", "/absolute/path/to/mcp-mfcr/dist/index.js"]
     }
   }
 }

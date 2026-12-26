@@ -83,7 +83,7 @@ Cline a Gemini CLI. Cesta k `dist/index.js` musí být absolutní, protože klie
 `node` z vlastního pracovního adresáře. Pro VS Code (přenosný `.mcp.json`) přidej do
 záznamu `"type": "stdio"`.
 
-```
+```json
 {
   "mcpServers": {
     "mcp-mfcr": {
